@@ -3,7 +3,6 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.install = install;
 /** Custom-model integration installed alongside the current vendor desktop runtime. */
 const electron_1 = require("electron");
-const browserTranslate_1 = require("./browserTranslate");
 const customIpc_1 = require("./customIpc");
 const proxy_1 = require("./proxy");
 let installed = false;
@@ -17,7 +16,6 @@ function install(getLanguageServerPort) {
     }
     (0, proxy_1.setLanguageServerPortResolver)(getLanguageServerPort);
     (0, customIpc_1.registerCustomModelHandlers)();
-    (0, browserTranslate_1.installBrowserTranslate)();
     // Registered before the vendor's ready callback, without replacing its startup,
     // updater, WSL integration, certificate policy, or window configuration.
     void electron_1.app.whenReady().then(() => {

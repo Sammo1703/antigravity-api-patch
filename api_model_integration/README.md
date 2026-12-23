@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Your providers. Your local models. Inside Antigravity Desktop.</strong><br>
-  Zero-dependency Hermes-compatible model configuration, unified 5-level reasoning router, and frosted UI theme patch.
+  Zero-dependency Hermes-compatible model configuration and unified 5-level reasoning router.
 </p>
 
 <p align="center">
@@ -21,8 +21,7 @@
 - **100% Standalone Hermes-Style Config**: Stores provider/model declarations in `~/.gemini/antigravity/hermes_models.yaml` and secrets in `~/.gemini/antigravity/.env` — no Python or Hermes Agent runtime required.
 - **Visual Settings Management**: Accordion provider credentials/base URL setup, multi-protocol model discovery (OpenAI `/models`, Anthropic `/v1/models`, Gemini `/v1beta/models`, Ollama `/api/tags`, Vertex Express fallback), model search/checklists, thinking-level toggles, and inline model renaming in [`src/customPreload.ts`](src/customPreload.ts).
 - **Unified 5-Level Reasoning Effort Router**: Keeps `Low / Medium / High / XHigh / Max` independent with native `>` submenu grouping (`>= 2` levels), smart provider clamping & wire-shape adaptation (`src/hermes/reasoningPolicy.ts`), and automatic HTTP `400/422` downgrade + runtime caching in [`src/proxy/customRequest.ts`](src/proxy/customRequest.ts).
-- **Protocol Translation & Antigravity Hardening**: Translates OpenAI, Anthropic, and Google Gemini protocols, preserves/recovers `thoughtSignature`, supports Gemini 4 multi-hop `continuationToken` Long Decode, handles `MAX_TOKENS` / `SAFETY` gracefully, and protects loopback/origin boundaries.
-- **Optional Frosted UI Theme Patch**: Live metrics pill, i18n, and preset theme daemon under [`theme-patch/`](theme-patch/README.md).
+- **Protocol Translation & Antigravity Hardening**: Translates OpenAI Chat Completions, OpenAI Responses (`/v1/responses`), Anthropic, and Google Gemini protocols, preserves/recovers `thoughtSignature`, supports Gemini 4 multi-hop `continuationToken` Long Decode, handles `MAX_TOKENS` / `SAFETY` gracefully, and protects loopback/origin boundaries.
 
 ## Documentation
 
@@ -32,7 +31,6 @@
 | Configuration schema, thinking router & compaction | [`docs/configuration.md`](docs/configuration.md) |
 | Providers, endpoints & fallback chains | [`docs/providers.md`](docs/providers.md) |
 | Architecture & feature boundary | [`docs/feature-parity.md`](docs/feature-parity.md) |
-| Frosted theme & live metrics daemon | [`theme-patch/README.md`](theme-patch/README.md) |
 
 ## Run from Source
 

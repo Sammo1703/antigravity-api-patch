@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>属于你的服务商。属于你的本地模型。独立运行于 Antigravity 桌面端。</strong><br>
-  零外部依赖的 Hermes 声明式配置体系、统一 5 档思考路由与磨砂主题补丁。
+  零外部依赖的 Hermes 声明式配置体系与统一 5 档思考路由（纯 API 模型接入版）。
 </p>
 
 <p align="center">
@@ -21,8 +21,7 @@
 - **100% 独立纯 TypeScript 实现**：模型声明写入 `~/.gemini/antigravity/hermes_models.yaml`，API 密钥隔离存入 `~/.gemini/antigravity/.env`，完全不依赖 Python 或本地 Hermes Agent。
 - **可视化设置与多协议模型发现**：在 Antigravity 设置页内嵌「已选模型与思考等级」+「提供方与密钥」双栏控制台，支持一键探测 OpenAI、Anthropic、Gemini、Ollama 与自定义中转节点，支持单模型行内改名及一键恢复默认精简显示名（[`src/customPreload.ts`](src/customPreload.ts)）。
 - **统一 5 档思考智能路由 & 400 自动降级**：完整保留 `Low / Medium / High / XHigh / Max` 五档及原生 `>` 二级子菜单折叠；[`src/hermes/reasoningPolicy.ts`](src/hermes/reasoningPolicy.ts) 内置主流模型先验映射（MiMo、Ollama Cloud、DeepSeek V4、GLM-5.x、Kimi K2/K3、Claude 4.6/4.7+、Gemini 3/4、OpenRouter、MiniMax M3），未知模型遇 HTTP `400/422` 拒绝时自动沿梯子降级重试并按 `(apiUrl, model)` 缓存可用上限。
-- **协议转换与稳定性防线**：原生保留 `thoughtSignature` 400 自动修复、Gemini 4 Long Decode 多跳续传（`continuationToken`）、推理耗尽 `max_tokens` 时正确透传 `MAX_TOKENS`（避免空输出报错）及本地回环安全校验。
-- **可选主题与上下文监控守护（`theme-patch`）**：支持基于 `hermes_models.yaml` 的上下文上限与消费估算徽章（[`theme-patch/README.md`](theme-patch/README.md)）。
+- **协议转换与稳定性防线**：完整支持 OpenAI Chat Completions、OpenAI Responses（`/v1/responses`）、Anthropic 与 Google Gemini 协议转换，原生保留 `thoughtSignature` 400 自动修复、Gemini 4 Long Decode 多跳续传（`continuationToken`）、推理耗尽 `max_tokens` 时正确透传 `MAX_TOKENS`（避免空输出报错）及本地回环安全校验。
 
 ## 相关文档
 
@@ -32,7 +31,6 @@
 | 配置字段、思考路由与上下文压缩 | [`docs/configuration.md`](docs/configuration.md) |
 | 服务商预设、端点与故障回退链 | [`docs/providers.md`](docs/providers.md) |
 | 功能模块边界与源码实现说明 | [`docs/feature-parity.md`](docs/feature-parity.md) |
-| 主题与实时监控模块说明 | [`theme-patch/README.md`](theme-patch/README.md) |
 
 ## 从源码运行与部署
 
