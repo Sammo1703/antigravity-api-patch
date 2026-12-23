@@ -1,5 +1,5 @@
 import type { CustomModel } from '../proxy';
-import type { ApiFormat } from '../hermes/providerRegistry';
+import { type ApiFormat } from '../hermes/providerRegistry';
 import { type EffectiveEffortResolution, type ReasoningEffortLevel } from '../hermes/reasoningPolicy';
 export interface GeminiBody {
     contents?: {

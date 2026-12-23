@@ -18,6 +18,7 @@ export interface CustomModel {
     maxRetries?: number;
     enabled?: boolean;
     apiFormat?: import('./hermes/providerRegistry').ApiFormat;
+    apiMode?: import('./hermes/providerRegistry').HermesApiMode;
     fallbackModels?: string[];
     reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
     compactionReasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';

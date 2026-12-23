@@ -420,6 +420,7 @@ function buildCustomModels(args: BuildModelArgs): Array<{ model: CustomModel; re
       description,
       provider: resolvedProvider,
       apiFormat,
+      apiMode,
       apiUrl: normalizedUrl,
       apiKey,
       externalModelName,

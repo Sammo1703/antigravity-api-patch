@@ -280,6 +280,7 @@ export class SubagentRoutingBridge {
   prepareRequest(
     body: GeminiBody,
     resolve: SubagentModelResolver,
+    currentModelName?: string,
   ): {
     body: GeminiBody;
     context: SubagentRoutingContext;
@@ -303,14 +304,16 @@ export class SubagentRoutingBridge {
     for (let index = 0; index < contents.length; index++) {
       const content = contents[index];
       if (content.role !== 'user') continue;
+      const hasPriorModelTurn = contents.slice(0, index).some((entry) => entry.role === 'model');
       for (const part of content.parts || []) {
         if (typeof part.text !== 'string' || part.functionCall || part.functionResponse) continue;
         const text = stripHistoricalPromptMarkers(part.text);
         part.text = text;
         const issued = tokens(text);
         for (const token of issued) {
-          this.requireMarker(token);
-          if (index !== firstUser)
+          const intent = this.requireMarker(token);
+          const sameModel = Boolean(currentModelName && intent.modelName === currentModelName);
+          if (index !== firstUser && hasPriorModelTurn && !sameModel)
             throw new SubagentRoutingError('A subagent routing marker must belong to the initial child prompt.');
           routingTokens.add(token);
           part.text = stripMarker(part.text as string, token);

@@ -236,6 +236,7 @@ describe('subagent routing at the common Gemini boundary', () => {
       /already assigned/,
     );
     const later = child('Initial ordinary prompt');
+    later.contents.push({ role: 'model', parts: [{ text: 'First reply' }] });
     later.contents.push({ role: 'user', parts: [{ text: `${snapshot}\n${prompt(emitted, 1)}` }] });
     expect(() => bridge.prepareRequest(later, resolve)).toThrow(/initial child prompt/);
   });
@@ -384,8 +385,30 @@ describe('subagent routing at the common Gemini boundary', () => {
     const bridge = new SubagentRoutingBridge();
     const emitted = spawn(bridge);
     const body = child('Initial ordinary user prompt');
+    body.contents.push({ role: 'model', parts: [{ text: 'Ordinary reply' }] });
     body.contents.push({ role: 'user', parts: [{ text: prompt(emitted) }] });
     expect(() => bridge.prepareRequest(body, resolve)).toThrow(/initial child prompt/);
+  });
+
+  it('accepts a freshly issued marker after a bootstrap user prelude when no model turn has occurred', () => {
+    const bridge = new SubagentRoutingBridge();
+    const emitted = spawn(bridge);
+    const body = child('<EPHEMERAL_MESSAGE>Bootstrap context</EPHEMERAL_MESSAGE>', 'boost-child');
+    body.contents.push({ role: 'user', parts: [{ text: prompt(emitted) }] });
+    const prepared = bridge.prepareRequest(body, resolve);
+    expect(prepared.modelName).toBe('custom-a');
+    expect(prepared.body.contents?.[1]?.parts?.[0]?.text).not.toContain('antigravity-subagent-route');
+  });
+
+  it('accepts a marker in a later user turn when currentModelName already matches the routed model', () => {
+    const bridge = new SubagentRoutingBridge();
+    const emitted = spawn(bridge);
+    const body = child('Earlier forked turn', 'forked-child');
+    body.contents.push({ role: 'model', parts: [{ text: 'Earlier reply' }] });
+    body.contents.push({ role: 'user', parts: [{ text: prompt(emitted) }] });
+    const prepared = bridge.prepareRequest(body, resolve, 'custom-a');
+    expect(prepared.modelName).toBe('custom-a');
+    expect(prepared.body.contents?.[2]?.parts?.[0]?.text).not.toContain('antigravity-subagent-route');
   });
 
   it('rejects an unissued child marker and does not mutate the caller body', () => {

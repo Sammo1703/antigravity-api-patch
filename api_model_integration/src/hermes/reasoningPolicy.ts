@@ -286,6 +286,15 @@ function matchStaticPolicy(
     };
   }
 
+  if ((prov === 'deepseek' || host === 'api.deepseek.com') && /deepseek[-_.]?flash/i.test(shortModel)) {
+    return {
+      wireMode: 'deepseek_v4',
+      supported: ['none', 'low', 'high', 'max'],
+      overrides: { medium: 'high', xhigh: 'max' },
+      reason: 'DeepSeek Flash (V4.1) 支持 low/high/max（medium → high，xhigh → max）',
+    };
+  }
+
   if ((prov === 'deepseek' || host === 'api.deepseek.com') && /deepseek[-_.]?v4/i.test(shortModel)) {
     return {
       wireMode: 'deepseek_v4',

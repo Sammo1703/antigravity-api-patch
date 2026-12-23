@@ -29,6 +29,7 @@ export declare function canonicalApiMode(raw?: string): HermesApiMode | undefine
 export declare function isVertexExpressUrl(baseUrl: string): boolean;
 /** Auto-detect Hermes transport mode from base URL (mirrors `runtime_provider._detect_api_mode_for_url`). */
 export declare function detectApiModeForUrl(baseUrl: string): HermesApiMode | undefined;
+export declare function isOpenAIResponsesMode(apiMode?: HermesApiMode, apiUrl?: string): boolean;
 export declare function apiModeToFormat(apiMode?: HermesApiMode): ApiFormat;
 export declare function resolveApiFormat(provider: string, override?: ApiFormat, apiUrl?: string): ApiFormat;
 export declare function isThinkingModelCandidate(modelId: string, apiFormat?: ApiFormat): boolean;

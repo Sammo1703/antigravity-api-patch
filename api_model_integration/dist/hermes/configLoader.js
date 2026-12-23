@@ -325,6 +325,7 @@ function buildCustomModels(args) {
             description,
             provider: resolvedProvider,
             apiFormat,
+            apiMode,
             apiUrl: normalizedUrl,
             apiKey,
             externalModelName,

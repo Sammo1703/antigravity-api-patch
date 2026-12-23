@@ -7,6 +7,7 @@ exports.trimContext = trimContext;
 exports.applyRequestOptionsWithRouting = applyRequestOptionsWithRouting;
 exports.applyRequestOptions = applyRequestOptions;
 exports.parseRetryAfter = parseRetryAfter;
+const providerRegistry_1 = require("../hermes/providerRegistry");
 const geminiNativeAdapter_1 = require("../hermes/geminiNativeAdapter");
 const anthropicAdapter_1 = require("../hermes/anthropicAdapter");
 const reasoningPolicy_1 = require("../hermes/reasoningPolicy");
@@ -92,13 +93,22 @@ function applyCompactionEffort(result, model, format, effort) {
     }
     const budget = { none: 0, minimal: 1024, low: 1024, medium: 4096, high: 8192, xhigh: 16384, max: 24576 }[effort];
     if (format === 'openai') {
-        // OpenRouter's unified reasoning object also covers non-OpenAI models.
-        const openRouter = model.provider === 'openrouter' || /^https:\/\/openrouter\.ai(?:\/|$)/i.test(model.apiUrl);
-        if (openRouter)
-            result.reasoning =
-                effort === 'none' ? { ...reasoning, effort: 'none', enabled: false } : { ...reasoning, effort, enabled: true };
-        else
-            result.reasoning_effort = effort;
+        const isResponses = (0, providerRegistry_1.isOpenAIResponsesMode)(model.apiMode, model.apiUrl);
+        if (isResponses) {
+            delete reasoning.summary;
+            result.reasoning = effort === 'none' ? { ...reasoning, effort: 'none' } : { ...reasoning, effort };
+            if (effort !== 'none')
+                delete result.temperature;
+        }
+        else {
+            // OpenRouter's unified reasoning object also covers non-OpenAI models.
+            const openRouter = model.provider === 'openrouter' || /^https:\/\/openrouter\.ai(?:\/|$)/i.test(model.apiUrl);
+            if (openRouter)
+                result.reasoning =
+                    effort === 'none' ? { ...reasoning, effort: 'none', enabled: false } : { ...reasoning, effort, enabled: true };
+            else
+                result.reasoning_effort = effort;
+        }
     }
     else if (format === 'anthropic') {
         if (effort === 'none')
@@ -268,6 +278,7 @@ function stripReasoningFields(result, format) {
         delete reasoning.effort;
         delete reasoning.enabled;
         delete reasoning.max_tokens;
+        delete reasoning.summary;
         if (Object.keys(reasoning).length)
             result.reasoning = reasoning;
         else
@@ -365,9 +376,15 @@ function applyRequestOptionsWithRouting(payload, model, format, stream, compacti
         result.generationConfig = generation;
     }
     else {
+        const isResponses = format === 'openai' && (0, providerRegistry_1.isOpenAIResponsesMode)(model.apiMode, model.apiUrl);
         result.stream = stream;
         if (model.maxOutputTokens !== undefined) {
-            if (format === 'openai' && result.max_completion_tokens !== undefined)
+            if (isResponses) {
+                result.max_output_tokens = model.maxOutputTokens;
+                delete result.max_tokens;
+                delete result.max_completion_tokens;
+            }
+            else if (format === 'openai' && result.max_completion_tokens !== undefined)
                 result.max_completion_tokens = model.maxOutputTokens;
             else
                 result.max_tokens = model.maxOutputTokens;
@@ -392,6 +409,26 @@ function applyRequestOptionsWithRouting(payload, model, format, stream, compacti
             const wireEff = effortResolution.effective ?? targetEffort;
             if (effortResolution.stripped) {
                 stripReasoningFields(result, 'openai');
+            }
+            else if (isResponses) {
+                const existingReasoning = result.reasoning && typeof result.reasoning === 'object' && !Array.isArray(result.reasoning)
+                    ? { ...result.reasoning }
+                    : {};
+                delete result.reasoning_effort;
+                delete result.thinking;
+                delete result.reasoning_split;
+                if (wireEff === 'none') {
+                    delete existingReasoning.summary;
+                    result.reasoning = { ...existingReasoning, effort: 'none' };
+                }
+                else {
+                    delete result.temperature;
+                    result.reasoning = {
+                        ...existingReasoning,
+                        effort: wireEff,
+                        ...(existingReasoning.summary !== undefined ? {} : { summary: 'auto' }),
+                    };
+                }
             }
             else if (effortResolution.wireMode === 'openrouter_reasoning') {
                 const existingReasoning = result.reasoning && typeof result.reasoning === 'object' && !Array.isArray(result.reasoning)

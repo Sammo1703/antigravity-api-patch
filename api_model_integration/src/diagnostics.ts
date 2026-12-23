@@ -60,9 +60,12 @@ export function beginDiagnosticRequest(input: {
       const data = raw.response && typeof raw.response === 'object' ? object(raw.response) : raw;
       if (format === 'openai') {
         const u = object(data.usage);
-        update('inputTokens', u.prompt_tokens);
-        update('outputTokens', u.completion_tokens);
-        update('cachedTokens', object(u.prompt_tokens_details).cached_tokens);
+        update('inputTokens', u.prompt_tokens ?? u.input_tokens);
+        update('outputTokens', u.completion_tokens ?? u.output_tokens);
+        update(
+          'cachedTokens',
+          object(u.prompt_tokens_details).cached_tokens ?? object(u.input_tokens_details).cached_tokens,
+        );
       } else if (format === 'anthropic') {
         const u = object(data.usage || object(data.message).usage);
         const uncached = count(u.input_tokens);

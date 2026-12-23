@@ -376,12 +376,35 @@ const SCHEMA_SINGLE_KEYWORDS = [
   'contentSchema',
 ];
 
+const PROTOBUF_SCHEMA_TYPE_MAP: Record<number, string> = {
+  1: 'string',
+  2: 'number',
+  3: 'integer',
+  4: 'boolean',
+  5: 'array',
+  6: 'object',
+  7: 'null',
+};
+
+function normalizeSchemaType(type: unknown): unknown {
+  if (typeof type === 'string') {
+    const trimmed = type.trim();
+    if (/^[1-7]$/.test(trimmed)) return PROTOBUF_SCHEMA_TYPE_MAP[Number(trimmed)];
+    return type.toLowerCase();
+  }
+  if (typeof type === 'number' && Object.prototype.hasOwnProperty.call(PROTOBUF_SCHEMA_TYPE_MAP, type)) {
+    return PROTOBUF_SCHEMA_TYPE_MAP[type];
+  }
+  return type;
+}
+
 function normalizeSchemaNode(value: unknown): void {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const schema = value as Record<string, unknown>;
-  if (typeof schema.type === 'string') schema.type = schema.type.toLowerCase();
-  else if (Array.isArray(schema.type)) {
-    schema.type = schema.type.map((type) => (typeof type === 'string' ? type.toLowerCase() : type));
+  if (typeof schema.type === 'string' || typeof schema.type === 'number') {
+    schema.type = normalizeSchemaType(schema.type);
+  } else if (Array.isArray(schema.type)) {
+    schema.type = schema.type.map((type) => normalizeSchemaType(type));
   }
 
   // Gemini's protobuf JSON can serialize these int64 bounds as decimal strings.
@@ -431,16 +454,16 @@ export function fixParamTypes(properties: Record<string, unknown> | undefined): 
     const val = properties[key];
     if (val && typeof val === 'object') {
       const obj = val as Record<string, unknown>;
-      if (typeof obj.type === 'string') {
-        obj.type = (obj.type as string).toLowerCase();
+      if (typeof obj.type === 'string' || typeof obj.type === 'number') {
+        obj.type = normalizeSchemaType(obj.type);
       }
       if (obj.properties && typeof obj.properties === 'object') {
         fixParamTypes(obj.properties as Record<string, unknown>);
       }
       if (obj.items && typeof obj.items === 'object') {
         const items = obj.items as Record<string, unknown>;
-        if (typeof items.type === 'string') {
-          items.type = (items.type as string).toLowerCase();
+        if (typeof items.type === 'string' || typeof items.type === 'number') {
+          items.type = normalizeSchemaType(items.type);
         }
         if (items.properties && typeof items.properties === 'object') {
           fixParamTypes(items.properties as Record<string, unknown>);

@@ -11,6 +11,7 @@ exports.getHermesProvider = getHermesProvider;
 exports.canonicalApiMode = canonicalApiMode;
 exports.isVertexExpressUrl = isVertexExpressUrl;
 exports.detectApiModeForUrl = detectApiModeForUrl;
+exports.isOpenAIResponsesMode = isOpenAIResponsesMode;
 exports.apiModeToFormat = apiModeToFormat;
 exports.resolveApiFormat = resolveApiFormat;
 exports.isThinkingModelCandidate = isThinkingModelCandidate;
@@ -195,7 +196,23 @@ function detectApiModeForUrl(baseUrl) {
     if (hostname === 'api.kimi.com' && trimmed.includes('/coding')) {
         return 'anthropic_messages';
     }
+    if (pathname.endsWith('/responses')) {
+        return 'codex_responses';
+    }
     return undefined;
+}
+function isOpenAIResponsesMode(apiMode, apiUrl = '') {
+    if (apiMode === 'codex_responses')
+        return true;
+    if (!apiUrl)
+        return false;
+    try {
+        const pathname = new URL(apiUrl.trim()).pathname.toLowerCase().replace(/\/+$/, '');
+        return pathname.endsWith('/responses');
+    }
+    catch {
+        return /\/responses\/?$/i.test(apiUrl.trim());
+    }
 }
 function apiModeToFormat(apiMode) {
     if (apiMode === 'gemini_native')
@@ -219,8 +236,8 @@ function resolveApiFormat(provider, override, apiUrl = '') {
         return 'google';
     return 'openai';
 }
-const THINKING_CANDIDATE_RE = /thinking|reasoner|reasoning|\bo1\b|\bo3\b|\bo4\b|\br1\b|deepseek-(?:r1|v3\.2|v4)|mimo-v2|gemini-(?:2\.5|3|4)|argon|carbon|hydrogen|neon|claude-(?:3\.7|3-7|sonnet-4|opus-4|haiku-4|sonnet-5|opus-5|4|5|fable)|kimi-k[23]|glm-[45]|minimax-m[23]|qwen3|qwq|nemotron-3|gpt-oss|gpt-5|grok-[34]|step-[345]|mistral-large-4/i;
-const VISION_CANDIDATE_RE = /vision|\bvl\b|vlm|claude|gemini|gpt-4o|gpt-4\.1|gpt-5|mimo-v2|kimi-k2\.5|kimi-k3|glm-4v|glm-5|qwen.*vl|pixtral|llava|gemma-?4|minimax-m3/i;
+const THINKING_CANDIDATE_RE = /thinking|reasoner|reasoning|\bo1\b|\bo3\b|\bo4\b|\br1\b|deepseek-(?:r1|v3\.2|v4|flash)|mimo-v2|gemini-(?:2\.5|3|4)|argon|carbon|hydrogen|neon|claude-(?:3\.7|3-7|sonnet-4|opus-4|haiku-4|sonnet-5|opus-5|4|5|fable)|kimi-k[23]|glm-[45]|minimax-m[23]|qwen3|qwq|nemotron-3|gpt-oss|gpt-[5-9]|grok-[34]|step-[345]|mistral-large-4/i;
+const VISION_CANDIDATE_RE = /vision|\bvl\b|vlm|claude|gemini|gpt-4o|gpt-4\.1|gpt-[5-9]|deepseek-flash|mimo-v2|kimi-k2\.5|kimi-k3|glm-4v|glm-5|qwen.*vl|pixtral|llava|gemma-?4|minimax-m3/i;
 function isThinkingModelCandidate(modelId, apiFormat) {
     const lower = (modelId || '').toLowerCase();
     if (!lower)

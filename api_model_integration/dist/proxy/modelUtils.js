@@ -71,7 +71,7 @@ function nativeCatalogCapabilities(model) {
     };
 }
 // ─── Detection ────────────────────────────────────────────────────────────
-const THINKING_PATTERN = /thinking|reasoning|reasoner|o1|o3|r1|opus-4|sonnet-4|claude-4|3-7|4-7|3\.7|4\.7|gemini-(?:2\.5|3|4)|argon|carbon|hydrogen|neon|mimo-v2|nemotron-3|qwq|kimi-k[23]|glm-5|gpt-5|deepseek-v4/i;
+const THINKING_PATTERN = /thinking|reasoning|reasoner|o1|o3|r1|opus-4|sonnet-4|claude-4|3-7|4-7|3\.7|4\.7|gemini-(?:2\.5|3|4)|argon|carbon|hydrogen|neon|mimo-v2|nemotron-3|qwq|kimi-k[23]|glm-5|gpt-[5-9]|deepseek-(?:v4|flash)/i;
 const DEEPSEEK_PATTERN = /deepseek/i;
 const CLAUDE_PATTERN = /claude|opus|sonnet/i;
 const CLAUDE_THINKING_PATTERN = /opus-4|sonnet-4|claude-4|claude-3-5|claude-3-7/i;

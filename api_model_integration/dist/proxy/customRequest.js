@@ -62,6 +62,7 @@ const shared_1 = require("./shared");
 const utils_1 = require("./translators/utils");
 const google_1 = require("./translators/google");
 const anthropic_1 = require("./translators/anthropic");
+const openaiResponses_1 = require("./translators/openaiResponses");
 const artifactMetadata_1 = require("./artifactMetadata");
 const images_1 = require("./translators/images");
 const modelUtils_1 = require("./modelUtils");
@@ -316,13 +317,14 @@ class StreamUsageTracker {
             return true;
         }
         if (format === 'openai') {
-            const u = asRecord(chunk.usage);
+            const u = asRecord(chunk.usage) ?? asRecord(asRecord(chunk.response)?.usage);
             if (!u)
                 return false;
-            const p = nonNegativeFinite(u.prompt_tokens);
-            const c = nonNegativeFinite(u.completion_tokens);
+            const p = nonNegativeFinite(u.prompt_tokens) ?? nonNegativeFinite(u.input_tokens);
+            const c = nonNegativeFinite(u.completion_tokens) ?? nonNegativeFinite(u.output_tokens);
             const t = nonNegativeFinite(u.total_tokens);
-            const cached = nonNegativeFinite(asRecord(u.prompt_tokens_details)?.cached_tokens);
+            const cached = nonNegativeFinite(asRecord(u.prompt_tokens_details)?.cached_tokens) ??
+                nonNegativeFinite(asRecord(u.input_tokens_details)?.cached_tokens);
             if (p === undefined && c === undefined && t === undefined && cached === undefined)
                 return false;
             this.hasData = true;
@@ -440,7 +442,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
     try {
         prepared = preparedRequest
             ? { ...preparedRequest, body: originalBody }
-            : subagentRouting_1.subagentRouting.prepareRequest(originalBody, resolveSubagent);
+            : subagentRouting_1.subagentRouting.prepareRequest(originalBody, resolveSubagent, primary.name);
         originalBody = prepared.body;
         if (prepared.modelName)
             primary = (0, subagentModels_1.resolveConfiguredSubagentModel)(allModels, prepared.modelName);
@@ -479,6 +481,9 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
     // One-shot recovery: once an Anthropic-compatible gateway rejects prompt
     // caching breakpoints (`cache_control` / array `system`), strip them for retries.
     let disableAnthropicCacheControl = false;
+    // One-shot recovery: once an unverified OpenAI org rejects `reasoning.summary`
+    // on /v1/responses, strip `summary` while keeping `reasoning.effort`.
+    let disableResponsesSummary = false;
     const diagnostic = (0, diagnostics_1.beginDiagnosticRequest)({
         model: primary.name,
         provider: primary.provider,
@@ -514,7 +519,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
             const useCircuitBreaker = model.circuitBreaker?.enabled === true ||
                 (model.circuitBreaker?.enabled !== false && chain.length > 1);
             // Include transport configuration so editing a broken endpoint does not retain its open circuit.
-            const circuitKey = JSON.stringify([model.name, model.apiUrl, model.apiFormat || model.provider]);
+            const circuitKey = JSON.stringify([model.name, model.apiUrl, model.apiFormat || model.provider, model.apiMode || '']);
             if (useCircuitBreaker && !circuits.acquire(circuitKey, model.circuitBreaker)) {
                 counts.circuitSkips += 1;
                 electron_log_1.default.warn(`[Proxy] Circuit open, skipping custom model ${model.name}`);
@@ -562,6 +567,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                     effectiveModel = model;
                     diagnostic.resetUsage();
                     const format = (0, providerRegistry_1.resolveApiFormat)(model.provider, model.apiFormat, model.apiUrl);
+                    const isResponsesMode = format === 'openai' && (0, providerRegistry_1.isOpenAIResponsesMode)(model.apiMode, model.apiUrl);
                     const externalName = model.externalModelName || model.name.replace(/^models\//, '');
                     let payload;
                     let lastEffortResolution;
@@ -571,18 +577,18 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         const outputBudget = model.maxOutputTokens ??
                             Number(originalBody.generationConfig?.maxOutputTokens ||
                                 (model.contextWindow ? Math.min(4000, Math.max(1, Math.floor(model.contextWindow / 4))) : 0));
-                        const history = format === 'openai' ? reasoningReplay_1.reasoningReplayCache.restore(originalBody, model) : originalBody;
+                        const history = format === 'openai' && !isResponsesMode ? reasoningReplay_1.reasoningReplayCache.restore(originalBody, model) : originalBody;
                         const prompted = (0, requestOptions_1.appendModelSystemPrompt)(history, model.systemPrompt);
                         const guardedBody = format === 'google'
                             ? prompted
                             : (0, images_1.omitUnsupportedToolImages)(prompted, (0, modelUtils_1.detectModelCapabilities)(model).supportsImages);
                         const body = (0, requestOptions_1.trimContext)(guardedBody, model.contextWindow, outputBudget);
-                        const applied = (0, requestOptions_1.applyRequestOptionsWithRouting)(registry.translateRequest(model.provider, body, externalName, format, stateKey, model.apiUrl), model, format, isStream, compactionEffort, reasoningOverride);
+                        const applied = (0, requestOptions_1.applyRequestOptionsWithRouting)(registry.translateRequest(model.provider, body, externalName, format, stateKey, model.apiUrl, model.apiMode), model, format, isStream, compactionEffort, reasoningOverride);
                         payload = applied.payload;
                         lastEffortResolution = applied.effortResolution;
                         const target = model.rawUrl
                             ? model.apiUrl
-                            : registry.getProviderUrl(model.apiUrl, externalName, isStream, registry.getTranslator(model.provider, format, model.apiUrl));
+                            : registry.getProviderUrl(model.apiUrl, externalName, isStream, registry.getTranslator(model.provider, format, model.apiUrl, model.apiMode));
                         url = new URL(target);
                         if (!['http:', 'https:'].includes(url.protocol))
                             throw new Error('Unsupported endpoint protocol');
@@ -613,6 +619,8 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         (0, google_1.forceThoughtSignatureSentinel)(payload);
                     if (disableAnthropicCacheControl && format === 'anthropic')
                         (0, anthropic_1.stripAnthropicCacheControl)(payload);
+                    if (disableResponsesSummary && isResponsesMode)
+                        (0, openaiResponses_1.stripOpenAIResponsesReasoningSummary)(payload);
                     const sendUpstreamRequest = async (reqPayload, freshSocket, isContinuationHop = false) => {
                         counts.upstreamAttempts += 1;
                         const idleTimeoutMs = model.idleTimeout ?? model.timeout ?? 120000;
@@ -669,6 +677,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                     retrySignature: true,
                                     retryReasoning: false,
                                     retryCacheControl: false,
+                                    retryResponsesSummary: false,
                                 };
                             }
                             if ((statusCode === 400 || statusCode === 422) &&
@@ -683,6 +692,22 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                     retrySignature: false,
                                     retryReasoning: false,
                                     retryCacheControl: true,
+                                    retryResponsesSummary: false,
+                                };
+                            }
+                            if ((statusCode === 400 || statusCode === 422) &&
+                                !disableResponsesSummary &&
+                                isResponsesMode &&
+                                /reasoning\.summary|reasoning\s+summar|organization\s+must\s+be\s+verified.*summar/i.test(errorBody) &&
+                                (0, openaiResponses_1.stripOpenAIResponsesReasoningSummary)(reqPayload)) {
+                                disableResponsesSummary = true;
+                                electron_log_1.default.warn(`[Proxy] Upstream rejected OpenAI Responses reasoning.summary for custom model ${model.name}; retrying once without reasoning summary`);
+                                upstreamRes.destroy();
+                                return {
+                                    retrySignature: false,
+                                    retryReasoning: false,
+                                    retryCacheControl: false,
+                                    retryResponsesSummary: true,
                                 };
                             }
                             if ((statusCode === 400 || statusCode === 422) &&
@@ -703,6 +728,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                         retrySignature: false,
                                         retryReasoning: true,
                                         retryCacheControl: false,
+                                        retryResponsesSummary: false,
                                     };
                                 }
                                 const currentSent = (reasoningOverride !== undefined ? reasoningOverride : undefined) ??
@@ -736,6 +762,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                         retrySignature: false,
                                         retryReasoning: true,
                                         retryCacheControl: false,
+                                        retryResponsesSummary: false,
                                     };
                                 }
                                 else if (model.thinkingBudget !== undefined) {
@@ -751,6 +778,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                         retrySignature: false,
                                         retryReasoning: true,
                                         retryCacheControl: false,
+                                        retryResponsesSummary: false,
                                     };
                                 }
                             }
@@ -787,11 +815,15 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                             retrySignature: false,
                             retryReasoning: false,
                             retryCacheControl: false,
+                            retryResponsesSummary: false,
                             upstream: upstreamRes,
                         };
                     };
                     const firstResult = await sendUpstreamRequest(payload, attempt > 0);
-                    if (firstResult.retrySignature || firstResult.retryReasoning || firstResult.retryCacheControl) {
+                    if (firstResult.retrySignature ||
+                        firstResult.retryReasoning ||
+                        firstResult.retryCacheControl ||
+                        firstResult.retryResponsesSummary) {
                         attempt -= 1;
                         continue;
                     }
@@ -870,7 +902,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                 if (data.trim() === '[DONE]') {
                                     terminal = true;
                                     flushPendingTerminal();
-                                    if (format !== 'openai' || finalReason || !shared_1.activeStreamContexts.has(stateKey))
+                                    if (format !== 'openai' || isResponsesMode || finalReason || !shared_1.activeStreamContexts.has(stateKey))
                                         return;
                                     chunk = { choices: [{ delta: {}, finish_reason: 'stop' }] };
                                 }
@@ -882,7 +914,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                         throw new UpstreamError('Upstream sent malformed SSE JSON.');
                                     }
                                 }
-                                if (chunk.error || chunk.type === 'error') {
+                                if (chunk.error || chunk.type === 'error' || chunk.type === 'response.failed') {
                                     loggedHttpError = true;
                                     electron_log_1.default.warn(`[Proxy] Upstream stream error for custom model ${model.name}: ${summarizeUpstreamErrorForLog(JSON.stringify(chunk))}`);
                                     throw new UpstreamError('Upstream reported a stream error.');
@@ -915,26 +947,44 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                                     chunk.delta?.text ||
                                     chunk.delta?.thinking ||
                                     chunk.delta?.partial_json ||
-                                    chunk.candidates?.[0]?.content?.parts?.length)
+                                    chunk.candidates?.[0]?.content?.parts?.length ||
+                                    chunk.type === 'response.output_text.delta' ||
+                                    chunk.type === 'response.reasoning_summary_text.delta' ||
+                                    chunk.type === 'response.reasoning_text.delta' ||
+                                    chunk.type === 'response.refusal.delta' ||
+                                    chunk.type === 'response.function_call_arguments.delta' ||
+                                    (chunk.type === 'response.output_item.added' && chunk.item?.type === 'function_call'))
                                     upstreamOutput = true;
                                 if (chunk.type === 'message_stop' ||
+                                    chunk.type === 'response.completed' ||
+                                    chunk.type === 'response.incomplete' ||
                                     chunk.choices?.[0]?.finish_reason ||
                                     chunk.candidates?.[0]?.finishReason)
                                     terminal = true;
                                 if ((chunk.type === 'message_delta' && chunk.delta?.stop_reason === 'tool_use') ||
-                                    chunk.choices?.[0]?.finish_reason) {
+                                    chunk.choices?.[0]?.finish_reason ||
+                                    chunk.type === 'response.completed' ||
+                                    chunk.type === 'response.incomplete') {
                                     const pending = shared_1.activeStreamContexts.get(stateKey)?.toolCalls || {};
                                     const completed = new Map(Object.entries(pending).map(([index, tool]) => [index, tool.arguments]));
-                                    if (format === 'openai' && Array.isArray(delta?.tool_calls)) {
+                                    if (format === 'openai' && !isResponsesMode && Array.isArray(delta?.tool_calls)) {
                                         for (const tool of delta.tool_calls) {
                                             const index = String(tool.index ?? 0);
                                             completed.set(index, (completed.get(index) || '') + (tool.function?.arguments || ''));
                                         }
                                     }
+                                    if (isResponsesMode && completed.size === 0 && Array.isArray(chunk.response?.output)) {
+                                        for (let i = 0; i < chunk.response.output.length; i++) {
+                                            const item = chunk.response.output[i];
+                                            if (item?.type === 'function_call') {
+                                                completed.set(String(i), typeof item.arguments === 'string' ? item.arguments : '{}');
+                                            }
+                                        }
+                                    }
                                     for (const args of completed.values())
                                         validateToolArguments(args);
                                 }
-                                const mapped = registry.translateStreamChunk(model.provider, chunk, stateKey, format, stateKey, toolSchemas, artifactContext, model.apiUrl);
+                                const mapped = registry.translateStreamChunk(model.provider, chunk, stateKey, format, stateKey, toolSchemas, artifactContext, model.apiUrl, model.apiMode);
                                 if (mapped) {
                                     if (format === 'openai')
                                         observeCandidate(mapped);
@@ -1060,15 +1110,23 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                             }
                         }
                         diagnostic.observe(parsed, format);
-                        if ((format === 'openai' && !parsed.choices?.[0]?.message) ||
+                        if ((format === 'openai' && (isResponsesMode ? !Array.isArray(parsed.output) : !parsed.choices?.[0]?.message)) ||
                             (format === 'anthropic' && !Array.isArray(parsed.content)))
                             throw new UpstreamError('Upstream returned an invalid completion.');
-                        if (parsed.choices?.[0]?.message?.tool_calls?.length) {
+                        if (isResponsesMode && Array.isArray(parsed.output)) {
+                            for (const item of parsed.output) {
+                                if (item?.type === 'function_call') {
+                                    upstreamOutput = true;
+                                    validateToolArguments(item.arguments);
+                                }
+                            }
+                        }
+                        else if (parsed.choices?.[0]?.message?.tool_calls?.length) {
                             upstreamOutput = true;
                             for (const tool of parsed.choices[0].message.tool_calls)
                                 validateToolArguments(tool.function?.arguments);
                         }
-                        const mapped = registry.translateResponse(model.provider, parsed, stateKey, format, toolSchemas, artifactContext, model.apiUrl);
+                        const mapped = registry.translateResponse(model.provider, parsed, stateKey, format, toolSchemas, artifactContext, model.apiUrl, model.apiMode);
                         if (!mapped?.candidates?.length)
                             throw new UpstreamError('Upstream returned no candidates.');
                         if (format === 'openai')

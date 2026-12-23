@@ -38,7 +38,7 @@ export declare class SubagentRoutingBridge {
     private requireBoundModel;
     private validateBinding;
     private bind;
-    prepareRequest(body: GeminiBody, resolve: SubagentModelResolver): {
+    prepareRequest(body: GeminiBody, resolve: SubagentModelResolver, currentModelName?: string): {
         body: GeminiBody;
         context: SubagentRoutingContext;
         modelName?: string;
