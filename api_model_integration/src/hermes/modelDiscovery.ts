@@ -5,10 +5,9 @@
  */
 
 import * as fs from 'node:fs';
-import * as http from 'node:http';
-import * as https from 'node:https';
 import * as path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { upstreamRequest } from '../proxy/upstreamProxy';
 import {
   apiModeToFormat,
   detectApiModeForUrl,
@@ -222,8 +221,7 @@ function fetchJsonOnce(
       }
     }
 
-    const transport = parsed.protocol === 'https:' ? https : http;
-    const req = transport.request(
+    const req = upstreamRequest(
       parsed,
       {
         method: 'GET',

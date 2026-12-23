@@ -36,6 +36,7 @@
 - **OpenAI Responses API (`/v1/responses`) 完整支持**：支持 `api_mode: codex_responses` 或以 `/responses` 结尾的端点，涵盖系统提示词、多轮工具调用、流式 SSE / 缓存 Token 统计，以及上游拒绝 `reasoning.summary`（HTTP 400/422）时自动降级重试一次。
 - **统一 5 档思考等级路由与 400 自动降级**：原生支持 `Low / Medium / High / XHigh / Max` 五档及 `>` 二级折叠菜单，内置 `DeepSeek Flash (V4.1)`、`DeepSeek V4`、`GPT-5~9`、`Claude`、`Gemini`、`Kimi`、`GLM`、`MiniMax` 等模型思考策略，未知模型遇 `400/422` 自动降级重试并缓存。
 - **工具 Schema 与子代理路由增强**：自动规范化 Gemini protobuf 数字枚举类型（`1–7`）的工具参数 Schema；修复子代理在前置引导消息后或同模型分叉对话中的路由标记校验。
+- **自动兼容系统代理（无需强制开 TUN 模式）**：本地转发代理自动识别 Windows 系统代理（注册表 `ProxyEnable` / `ProxyServer` / `ProxyOverride`）、macOS 系统代理（`scutil --proxy`）及 `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` 环境变量，通过 HTTP CONNECT 隧道转发上游 Google 与海外 API 请求，同时自动放行 `localhost` / `127.0.0.1` 本地地址。
 - **声明式配置与密钥隔离**：模型配置写入 `~/.gemini/antigravity/hermes_models.yaml`，API Key 隔离存放在 `~/.gemini/antigravity/.env`，零 Python 依赖，补丁可随时一键还原。
 
 ---

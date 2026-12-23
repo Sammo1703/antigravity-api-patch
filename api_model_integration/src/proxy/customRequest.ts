@@ -44,6 +44,7 @@ import { stripOpenAIResponsesReasoningSummary } from './translators/openaiRespon
 import { collectArtifactContext } from './artifactMetadata';
 import { omitUnsupportedToolImages } from './translators/images';
 import { detectModelCapabilities } from './modelUtils';
+import { upstreamRequest } from './upstreamProxy';
 import { subagentRouting, SubagentRoutingError } from './subagentRouting';
 import { resolveConfiguredSubagentModel } from './subagentModels';
 import { reasoningReplayCache } from './reasoningReplay';
@@ -642,7 +643,7 @@ export async function runCustomModelRequest(
             const idleTimeoutMs = model.idleTimeout ?? model.timeout ?? 120_000;
             let activeUpstreamRes: http.IncomingMessage | undefined;
             const upstreamRes = await new Promise<http.IncomingMessage>((resolve, reject) => {
-              request = (url.protocol === 'https:' ? https : http).request(
+              request = upstreamRequest(
                 url,
                 {
                   method: 'POST',

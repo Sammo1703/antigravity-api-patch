@@ -42,10 +42,9 @@ exports.isNonChatModelId = isNonChatModelId;
 exports.readDiscoveryCache = readDiscoveryCache;
 exports.discoverProviderModels = discoverProviderModels;
 const fs = __importStar(require("node:fs"));
-const http = __importStar(require("node:http"));
-const https = __importStar(require("node:https"));
 const path = __importStar(require("node:path"));
 const node_crypto_1 = require("node:crypto");
+const upstreamProxy_1 = require("../proxy/upstreamProxy");
 const providerRegistry_1 = require("./providerRegistry");
 const geminiNativeAdapter_1 = require("./geminiNativeAdapter");
 const anthropicAdapter_1 = require("./anthropicAdapter");
@@ -183,8 +182,7 @@ function fetchJsonOnce(urlStr, headers, timeoutMs, allowUnauthorized, initialOri
                 }
             }
         }
-        const transport = parsed.protocol === 'https:' ? https : http;
-        const req = transport.request(parsed, {
+        const req = (0, upstreamProxy_1.upstreamRequest)(parsed, {
             method: 'GET',
             headers: {
                 Accept: 'application/json',

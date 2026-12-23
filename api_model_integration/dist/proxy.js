@@ -99,6 +99,24 @@ const subagentRouting_1 = require("./proxy/subagentRouting");
 const subagentModels_1 = require("./proxy/subagentModels");
 const loopbackSecurity_1 = require("./proxy/loopbackSecurity");
 const nativeSubagentResponse_1 = require("./proxy/nativeSubagentResponse");
+let cachedUpstreamProxyModule;
+function getUpstreamProxyModule() {
+    if (cachedUpstreamProxyModule !== undefined)
+        return cachedUpstreamProxyModule;
+    try {
+        // Keep lazy so minimal VM test harnesses without ./proxy/upstreamProxy can still load proxy.ts.
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        cachedUpstreamProxyModule = require('./proxy/upstreamProxy');
+    }
+    catch {
+        cachedUpstreamProxyModule = null;
+    }
+    return cachedUpstreamProxyModule;
+}
+function requestGoogleUpstream(url, options, callback) {
+    const mod = getUpstreamProxyModule();
+    return mod ? mod.upstreamRequest(url, options, callback) : https.request(url, options, callback);
+}
 let languageServerPortResolver;
 let languageServerRoutingEnabled = false;
 /** Registered by the desktop with its own live language-server port getter. */
@@ -433,7 +451,7 @@ function forwardCloudCodeCatalog(req, res, body, targetUrl, retriedTransport = f
         res.end(JSON.stringify(customCloudCodeCatalog(effectiveCatalog)));
     };
     let responseReceived = false;
-    const googleReq = https.request(parsedUrl, {
+    const googleReq = requestGoogleUpstream(parsedUrl, {
         method: req.method,
         headers: fwdHeaders,
         ...(retriedTransport ? { agent: false } : {}),
@@ -700,7 +718,7 @@ function forwardToGoogle(req, res, reqBody, nativeSubagent, cloudCodeOrigin, ret
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: { message } }));
     };
-    const proxyReq = https.request(parsedUrl, options, (proxyRes) => {
+    const proxyReq = requestGoogleUpstream(parsedUrl, options, (proxyRes) => {
         responseReceived = true;
         if (isCloudCodeUrl && isGeneration && !retriedSignatureSentinel && proxyRes.statusCode === 400) {
             const chunks = [];
@@ -970,23 +988,40 @@ function downloadFileContent(url, authHeader) {
             reject(new Error('Authenticated file downloads require a Google API HTTPS URL'));
             return;
         }
-        const request = https.request({
-            hostname: u.hostname,
-            path: u.pathname + u.search,
-            method: 'GET',
-            headers: { Authorization: authHeader },
-            timeout: 30000,
-        }, (res) => {
-            res.on('error', reject);
-            if (res.statusCode !== 200) {
-                res.resume();
-                reject(new Error('HTTP ' + res.statusCode));
-                return;
-            }
-            let d = '';
-            res.on('data', (c) => (d += c.toString()));
-            res.on('end', () => resolve(d));
-        });
+        const dlMod = getUpstreamProxyModule();
+        const request = dlMod
+            ? dlMod.upstreamRequest(u, {
+                method: 'GET',
+                headers: { Authorization: authHeader },
+                timeout: 30000,
+            }, (res) => {
+                res.on('error', reject);
+                if (res.statusCode !== 200) {
+                    res.resume();
+                    reject(new Error('HTTP ' + res.statusCode));
+                    return;
+                }
+                let d = '';
+                res.on('data', (c) => (d += c.toString()));
+                res.on('end', () => resolve(d));
+            })
+            : https.request({
+                hostname: u.hostname,
+                path: u.pathname + u.search,
+                method: 'GET',
+                headers: { Authorization: authHeader },
+                timeout: 30000,
+            }, (res) => {
+                res.on('error', reject);
+                if (res.statusCode !== 200) {
+                    res.resume();
+                    reject(new Error('HTTP ' + res.statusCode));
+                    return;
+                }
+                let d = '';
+                res.on('data', (c) => (d += c.toString()));
+                res.on('end', () => resolve(d));
+            });
         request.on('error', reject);
         request.on('timeout', () => request.destroy(new Error('File download timed out')));
         trackUpstream(request);
@@ -1385,7 +1420,7 @@ function handleRequest(req, res) {
                     })),
                 }));
             };
-            const googleReq = https.request(parsedUrl, mdlOptions, (googleRes) => {
+            const googleReq = requestGoogleUpstream(parsedUrl, mdlOptions, (googleRes) => {
                 let googleBody = '';
                 googleRes.on('error', (err) => {
                     electron_log_1.default.error('[Proxy] Google models list response error:', err);
@@ -1654,6 +1689,7 @@ function stopProxy() {
         // A disconnected downstream or buffered catalogue response may leave an
         // upstream alive even after the inbound listener has finished closing.
         stopUpstreams();
+        getUpstreamProxyModule()?.clearUpstreamProxyCache();
         // Final native responses may create routing markers while shutdown drains.
         subagentRouting_1.subagentRouting.clear();
         server = null;

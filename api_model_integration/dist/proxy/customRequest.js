@@ -44,7 +44,6 @@ exports.sanitizePayloadForDump = sanitizePayloadForDump;
 exports.buildFallbackChain = buildFallbackChain;
 exports.runCustomModelRequest = runCustomModelRequest;
 const http = __importStar(require("http"));
-const https = __importStar(require("https"));
 const fs = __importStar(require("node:fs"));
 const os = __importStar(require("node:os"));
 const path = __importStar(require("node:path"));
@@ -66,6 +65,7 @@ const openaiResponses_1 = require("./translators/openaiResponses");
 const artifactMetadata_1 = require("./artifactMetadata");
 const images_1 = require("./translators/images");
 const modelUtils_1 = require("./modelUtils");
+const upstreamProxy_1 = require("./upstreamProxy");
 const subagentRouting_1 = require("./subagentRouting");
 const subagentModels_1 = require("./subagentModels");
 const reasoningReplay_1 = require("./reasoningReplay");
@@ -626,7 +626,7 @@ async function runCustomModelRequest(res, primary, originalBody, isStream, allMo
                         const idleTimeoutMs = model.idleTimeout ?? model.timeout ?? 120000;
                         let activeUpstreamRes;
                         const upstreamRes = await new Promise((resolve, reject) => {
-                            request = (url.protocol === 'https:' ? https : http).request(url, {
+                            request = (0, upstreamProxy_1.upstreamRequest)(url, {
                                 method: 'POST',
                                 headers,
                                 rejectUnauthorized: !model.allowUnauthorized,

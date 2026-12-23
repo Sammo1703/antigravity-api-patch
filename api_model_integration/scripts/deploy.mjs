@@ -46,6 +46,7 @@ export const REQUIRED_BUILD_FILES = [
   'proxy/translators/google.js',
   'proxy/listen.js',
   'proxy/loopbackSecurity.js',
+  'proxy/upstreamProxy.js',
   'proxy/modelUtils.js',
   'proxy/modelCatalog.js',
   'proxy/cloudCodeRouting.js',
