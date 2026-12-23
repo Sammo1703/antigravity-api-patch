@@ -128,11 +128,9 @@ window.addEventListener('DOMContentLoaded', () => {
     `;
         document.head.append(style);
     }
-    const nonSettingsContent = '#agy-custom-models-section,button,nav,[role="tablist"],article,[role="article"],pre,code,' +
+    const nonSettingsContent = '#agy-custom-models-section,button,nav,aside,[role="tablist"],[role="tab"],[role="menuitem"],[role="navigation"],article,[role="article"],pre,code,' +
         '[data-testid="conversation-view"],[data-testid="autoscroll-viewport"],[role="log"]';
-    function isSettingsContent(node) {
-        if (node.closest(nonSettingsContent))
-            return false;
+    function isVisibleNode(node) {
         for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
             if (ancestor.hidden || ancestor.getAttribute('aria-hidden') === 'true')
                 return false;
@@ -142,6 +140,11 @@ window.addEventListener('DOMContentLoaded', () => {
         }
         return true;
     }
+    function isSettingsContent(node) {
+        if (node.closest(nonSettingsContent))
+            return false;
+        return isVisibleNode(node);
+    }
     function findRefreshButton(root) {
         return (Array.from(root.querySelectorAll('button')).find((node) => !node.closest('#agy-custom-models-section') &&
             isSettingsContent(node.parentElement || node) &&
@@ -149,8 +152,31 @@ window.addEventListener('DOMContentLoaded', () => {
                 node.textContent?.trim() === '刷新' ||
                 /refresh quota|刷新/i.test(`${node.getAttribute('aria-label') || ''} ${node.title || ''}`))) || null);
     }
+    function findSettingsRootBySearchInput() {
+        const searchInput = Array.from(document.querySelectorAll('input')).find((inp) => {
+            if (inp.closest('#agy-custom-models-section,article,[role="article"],[data-testid="conversation-view"],[data-testid="autoscroll-viewport"],[role="log"]')) {
+                return false;
+            }
+            const label = `${inp.placeholder || ''} ${inp.getAttribute('aria-label') || ''}`.trim();
+            return /^(Search settings|搜索设置)$/i.test(label) && isVisibleNode(inp);
+        });
+        if (!searchInput)
+            return null;
+        const dialog = searchInput.closest('[role="dialog"],.settings-modal-container,[data-testid="settings-view"],[data-testid="settings-panel"]');
+        if (dialog && isVisibleNode(dialog))
+            return dialog;
+        let cur = searchInput.parentElement;
+        while (cur && cur !== document.body) {
+            const pos = window.getComputedStyle(cur).position;
+            if (pos === 'fixed' || pos === 'absolute' || cur.classList.contains('fixed')) {
+                return cur;
+            }
+            cur = cur.parentElement;
+        }
+        return searchInput.parentElement?.parentElement || null;
+    }
     function findSettingsMount() {
-        const settingsRoot = Array.from(document.querySelectorAll('[role="dialog"][aria-label="Settings"],[role="dialog"][aria-label="系统设置"],[role="dialog"][aria-label="设置"],.settings-modal-container,[data-testid="settings-view"],[data-testid="settings-panel"]')).find(isSettingsContent);
+        const settingsRoot = Array.from(document.querySelectorAll('[role="dialog"][aria-label="Settings"],[role="dialog"][aria-label="系统设置"],[role="dialog"][aria-label="设置"],.settings-modal-container,[data-testid="settings-view"],[data-testid="settings-panel"]')).find(isSettingsContent) || findSettingsRootBySearchInput();
         const settingsRoute = /^\/settings(?:\/|$)/i.test(window.location.pathname) || /^#\/?settings(?:\/|\?|$)/i.test(window.location.hash);
         const root = settingsRoot || (settingsRoute ? document.body : null);
         if (!root)
@@ -158,7 +184,32 @@ window.addEventListener('DOMContentLoaded', () => {
         const headings = Array.from(root.querySelectorAll('h1,h2,h3,h4,[role="heading"],div,span'));
         const heading = headings.find((node) => node.children.length === 0 &&
             /^(Models\s*(?:&|and)\s*Usage|Model Settings|MCP Servers|MCP|模型与用量|模型设置|MCP 服务器)$/i.test(node.textContent?.trim() || '') &&
-            isSettingsContent(node));
+            isSettingsContent(node)) ||
+            headings.find((node) => {
+                if (node.children.length !== 0 || !isSettingsContent(node))
+                    return false;
+                const text = node.textContent?.trim() || '';
+                if (!/^(Models|模型)$/i.test(text))
+                    return false;
+                const isSemanticHeading = /^H[1-4]$/.test(node.tagName) || node.getAttribute('role') === 'heading';
+                if (isSemanticHeading)
+                    return true;
+                const containerText = (node.parentElement?.parentElement?.textContent ||
+                    node.parentElement?.textContent ||
+                    '').slice(0, 600);
+                return /Configure model selection|orchestrator routing|API Keys|Gemini API Key|Google AI Studio|模型选择|API 密钥/i.test(containerText);
+            }) ||
+            headings.find((node) => {
+                if (node.children.length !== 0 || !isSettingsContent(node))
+                    return false;
+                const text = node.textContent?.trim() || '';
+                if (!/^(API Keys|API 密钥)$/i.test(text))
+                    return false;
+                const containerText = (node.parentElement?.parentElement?.textContent ||
+                    node.parentElement?.textContent ||
+                    '').slice(0, 600);
+                return /Gemini API Key|Google AI Studio/i.test(containerText);
+            });
         if (heading) {
             const section = heading.closest('section');
             if (section && root.contains(section))
@@ -168,9 +219,13 @@ window.addEventListener('DOMContentLoaded', () => {
                 return panel;
             let content = heading;
             while (content.parentElement && content.parentElement !== root) {
-                if (content.parentElement.classList.contains('overflow-y-auto'))
+                const parent = content.parentElement;
+                if (parent.classList.contains('overflow-y-auto'))
                     return content;
-                content = content.parentElement;
+                const oy = window.getComputedStyle(parent).overflowY;
+                if ((oy === 'auto' || oy === 'scroll') && parent !== root)
+                    return content;
+                content = parent;
             }
             const fallback = heading.parentElement?.parentElement || heading.parentElement;
             return fallback && root.contains(fallback) ? fallback : root;

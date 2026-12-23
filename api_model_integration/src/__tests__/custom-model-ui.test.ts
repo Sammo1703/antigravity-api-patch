@@ -199,6 +199,57 @@ describe('Hermes standalone model settings panel in customPreload', () => {
     expect(f.document.querySelector('#zh-settings > #agy-custom-models-section')).toBeTruthy();
   });
 
+  it('mounts under the split Models settings tab even without aria-label="Settings"', async () => {
+    const f = await fixture(
+      `<div role="dialog">
+        <aside>
+          <input placeholder="Search settings" />
+          <button><span>Models</span></button>
+          <button><span>Usage</span></button>
+        </aside>
+        <div class="overflow-y-auto">
+          <div id="models-pane">
+            <h2>Models</h2>
+            <p>Configure model selection, orchestrator routing, and API keys.</p>
+            <div>
+              <h3>API Keys</h3>
+              <p>Add your Google AI Studio key to use Gemini models at API pricing for chats on this computer.</p>
+              <div><span>Gemini API Key</span><input placeholder="Enter API key" /></div>
+            </div>
+          </div>
+        </div>
+      </div>`,
+      [sampleModel],
+      'http://127.0.0.1:54321/c/conversation',
+    );
+    expect(f.document.querySelector('#models-pane > #agy-custom-models-section')).toBeTruthy();
+    expect(f.document.querySelector('aside #agy-custom-models-section')).toBeNull();
+  });
+
+  it('mounts under div-based Models + API Keys layout and unmounts when switching to Appearance', async () => {
+    const f = await fixture(
+      `<div role="dialog">
+        <div>
+          <input placeholder="Search settings" />
+          <div><span>AGENT</span><div>Models</div><div>Usage</div></div>
+        </div>
+        <div class="overflow-y-auto">
+          <div id="models-pane">
+            <div>Models</div>
+            <div>Configure model selection, orchestrator routing, and API keys.</div>
+            <div>API Keys</div>
+            <div>Gemini API Key</div>
+          </div>
+        </div>
+      </div>`,
+      [sampleModel],
+      'http://127.0.0.1:54321/c/conversation',
+    );
+    expect(f.document.querySelector('#models-pane > #agy-custom-models-section')).toBeTruthy();
+    f.document.getElementById('models-pane')!.innerHTML = '<h2>Appearance</h2><div>Theme</div>';
+    await vi.waitFor(() => expect(f.document.querySelector('#agy-custom-models-section')).toBeNull());
+  });
+
   it('reinjects after the settings pane is replaced at the same URL and ignores unrelated panes', async () => {
     const f = await fixture(
       '<section id="settings"><h2>MCP Servers</h2><div><div><button>Refresh</button></div></div></section>',
