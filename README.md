@@ -38,6 +38,28 @@
 
 ---
 
+## 🚀 本分支定制增强与一键安装（API 模型补丁版）
+
+本仓库基于 [Luofeng-Cloud/antigravity-api-patch](https://github.com/Luofeng-Cloud/antigravity-api-patch)（`5d980c8`）定制修改，已包含预编译的 `api_model_integration/dist/` 产物，实测可用至 Antigravity Desktop `2.39.0`。
+
+### 本分支新增 / 修改内容
+1. **OpenAI Responses API (`/v1/responses`) 完整支持**：支持 `api_mode: codex_responses` 或以 `/responses` 结尾的 URL，完整映射系统提示词、多轮工具调用、流式 SSE / 缓存 Token 统计，并在上游拒绝 `reasoning.summary`（HTTP 400/422）时自动降级重试一次。
+2. **新模型识别与思考等级策略**：新增 `DeepSeek Flash (V4.1)` 的思考/视觉识别与思考策略映射（`medium → high`，`xhigh → max`），并将 `GPT-5~9` 纳入思考、视觉与 `max_completion_tokens` 识别范围。
+3. **工具 Schema 与子代理路由修复**：规范化 Gemini protobuf 数字枚举类型（`1–7`）的工具参数 Schema；允许子代理路由标记出现在无历史模型回复的前置引导消息之后，或同模型分叉对话的后续轮次中。
+4. **仅打 API 补丁一键脚本（不装主题与汉化）**：仓库根目录新增 `仅重打API补丁.bat` 与 `repatch-api-only.ps1`，首次运行会自动补装缺失的 `node_modules` 依赖并完成只读预检与补丁注入。
+
+### Windows 一键安装（仅 API 模型补丁，开箱即用）
+1. 确保已安装 **Node.js `>= 22.12.0`**。
+2. 下载或克隆本仓库到本地后，直接双击根目录的 **`仅重打API补丁.bat`**（如需同时安装液态玻璃主题与汉化，可改用 `Antigravity补丁重打.bat`）。
+3. 脚本会自动检测并安装缺失依赖（`npm ci --ignore-scripts`）→ 关闭 Antigravity 进程 → 兼容性预检 → 注入 API 模型补丁 → 自动重启 Antigravity。
+4. 重启后在设置页添加你自己的提供方、API Key 与模型即可（配置文件位于 `%USERPROFILE%\.gemini\antigravity\hermes_models.yaml` 与 `.env`）。
+5. **可选建议（子代理继承自定义模型）**：如果希望自定义模型调用 `invoke_subagent` 时始终继承当前自定义模型，可在 `hermes_models.yaml` 对应模型下配置：
+   ```yaml
+   system_prompt: "When calling invoke_subagent, ALWAYS omit the Model parameter or set Model to 'inherit' so subagents use this custom model; NEVER pass 'flash', 'flash_lite', or 'pro'. Avoid invoking the 'browser' subagent unless the user explicitly asks to browse a webpage."
+   ```
+
+---
+
 ## 🖼️ 视觉预览
 
 <table>

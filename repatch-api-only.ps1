@@ -13,7 +13,34 @@ if (-not (Test-Path (Join-Path $patchDir 'scripts\deploy.mjs'))) {
     exit 1
 }
 
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    Write-Host '[错误] 未检测到 Node.js，请先安装 Node.js (>= 22.12.0) 后重试。' -ForegroundColor Red
+    Read-Host '按回车键退出'
+    exit 1
+}
+
 Set-Location $patchDir
+
+if (-not (Test-Path (Join-Path $patchDir 'node_modules\@electron\asar'))) {
+    Write-Host '[0/4] 首次运行检测到缺少依赖，正在安装 npm 依赖 (npm ci --ignore-scripts)...' -ForegroundColor Yellow
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        Write-Host '[错误] 未检测到 npm，请确认 Node.js 安装完整后重试。' -ForegroundColor Red
+        Read-Host '按回车键退出'
+        exit 1
+    }
+    if (Test-Path (Join-Path $patchDir 'package-lock.json')) {
+        & npm ci --ignore-scripts
+    } else {
+        & npm install --ignore-scripts
+    }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ''
+        Write-Host '[失败] npm 依赖安装失败，请检查网络连接后重试。' -ForegroundColor Red
+        Read-Host '按回车键退出'
+        exit 1
+    }
+    Write-Host ''
+}
 
 Write-Host '[1/4] 正在关闭 Antigravity 及 language_server 进程...' -ForegroundColor Yellow
 Get-Process | Where-Object { $_.ProcessName -match 'antigravity|language_server' } | Stop-Process -Force -ErrorAction SilentlyContinue
