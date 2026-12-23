@@ -66,15 +66,23 @@
 
 ### 环境要求
 - **Node.js `>= 22.12.0`**
-- **Antigravity Desktop**（已实测适配 `2.33.0`–`2.39.0`）
+- **Antigravity Desktop**（已实测适配 `2.33.0`–`2.42.x`）
 
-### Windows 一键安装（推荐）
+### 方式一：全程交给 AI 自动安装 / 更新（推荐，无需手动双击）
+直接把下面这句话发给 **Antigravity 里的 AI**（或 Claude Code / Codex 等任意带终端的 AI）：
+
+> 请帮我执行下面这条 PowerShell 命令，自动安装/更新 Antigravity API 模型补丁，全自动完成不要让我手动操作：
+> `irm https://raw.githubusercontent.com/Sammo1703/antigravity-api-patch/main/install.ps1 | iex`
+
+或自己在 PowerShell 里执行上面这一行命令即可。脚本会自动：
+1. 下载或更新本仓库到 `%USERPROFILE%\antigravity-api-patch`（有无 Git 均可）；
+2. 自动补齐 `npm` 依赖并先做**只读兼容性预检**（预检不通过不会关闭 Antigravity）；
+3. 若由 Antigravity 内置 AI 执行，自动拉起独立后台进程在 3 秒后关闭 Antigravity → 注入 API 模型补丁 → 自动重新打开 Antigravity（全程日志写入 `%USERPROFILE%\.gemini\antigravity\patch-install.log`）。
+
+### 方式二：Windows 手动一键安装
 1. 下载或克隆本仓库到本地。
-2. 直接双击根目录的 **`仅重打API补丁.bat`**。
-   - 脚本会自动检测并安装缺失的 npm 依赖（首次运行自动执行 `npm ci --ignore-scripts`）
-   - 自动关闭运行中的 Antigravity 及 `language_server` 进程
-   - 执行只读兼容性预检，通过后**仅注入 API 模型补丁**并自动重启 Antigravity
-3. 重启后打开 Antigravity 设置页，在「提供方与密钥」中添加你自己的 API 地址、密钥并勾选需要的模型即可。
+2. 直接双击根目录的 **`仅重打API补丁.bat`**（或命令行运行 `powershell -ExecutionPolicy Bypass -File repatch-api-only.ps1 -Auto`）。
+3. 重启后打开 **Settings → Models**，在 `Gemini API Key` 下方即可看到自定义 API 模型管理面板，填入你的 API 地址与密钥并勾选模型即可使用。
 
 ### macOS / Linux 或命令行手动安装
 请先完全退出 Antigravity，然后在 `api_model_integration` 目录执行：
